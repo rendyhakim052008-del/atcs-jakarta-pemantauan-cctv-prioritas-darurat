@@ -1,0 +1,6 @@
+{
+  "name": "ATCS Jakarta — Pemantauan CCTV & Prioritas Darurat",
+  "description": "Dasbor pemantauan CCTV lalu lintas Jakarta secara real-time dengan simulasi 3D Pertigaan Harapan Indah (TL-27), peta 30 titik lampu lalu lintas OpenStreetMap, dan deteksi AI kendaraan darurat beserta pencatatan plat nomor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

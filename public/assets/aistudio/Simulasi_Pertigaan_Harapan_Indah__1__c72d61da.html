@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulasi Pertigaan Harapan Indah</title>
+<meta name="claude:search" content="Simulasi 3D pertigaan Harapan Indah tempat ambulans ber-GPS dan mobil pemadam meminta lampu hijau, mobil lain menepi, dan CCTV mendeteksi kendaraan darurat. Pengguna memilih arah datang, mengatur jarak pemicu, dan memutar kamera. Bisa juga disebut simulasi traffic light preemption.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e8edf0;--fg:#14212b;--line:#b9c6ce;--go:#0b7a4b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17222b;--fg:#e8eef2;--line:#3a4b57;--go:#4fd69c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17222b;--fg:#e8eef2;--line:#3a4b57;--go:#4fd69c;color-scheme:dark}
+*{box-sizing:inherit}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;display:flex;flex-direction:column}
+#view{position:relative;flex:1;min-height:200px;touch-action:none;cursor:grab;overflow:hidden}
+.cc{position:absolute;right:8px;display:none;border:2px solid #28e070;pointer-events:none}.cc b{position:absolute;left:0;right:0;bottom:0;background:#000b;color:#fff;font-size:11px;padding:2px 5px}
+#panel{padding:10px 14px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+h1{font-size:16px;margin:0;width:100%}
+#status{width:100%;font-weight:600;color:var(--go)}
+#data{width:100%;font-variant-numeric:tabular-nums}
+button,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+label{display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<div id="view"><div class="cc"><b></b></div><div class="cc"><b></b></div></div>
+<div id="panel">
+<h1>Pertigaan Harapan Indah: prioritas darurat (ilustrasi)</h1>
+<div id="status" aria-live="polite"></div>
+<div id="data"></div>
+<label>Ambulans dari <select id="d1"><option value="0">Jakarta (barat)</option><option value="1">Harapan Indah (utara)</option><option value="2">Bekasi (timur)</option></select></label><button id="s1">Kirim ambulans</button>
+<label>Pemadam dari <select id="d0"><option value="0">Jakarta (barat)</option><option value="1" selected>Harapan Indah (utara)</option><option value="2">Bekasi (timur)</option></select></label><button id="s0">Kirim pemadam</button>
+<label>Jarak pemicu <input type="range" id="trig" min="50" max="300" value="220"><span id="tv"></span></label>
+<button id="cam">Kamera: bebas</button>
+<button id="monb">Buka layar CCTV</button>
+<button id="ok">Setujui perangkat</button>
+<button id="conn">Koneksi 4G: aktif</button>
+<pre id="log" style="width:100%;margin:0;font:11px/1.35 monospace;max-height:96px;overflow:hidden;color:var(--fg)"></pre>
+<span>Geser untuk memutar, gulir atau cubit untuk zoom. Koordinat hanya contoh.</span>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),V=$('view');
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));V.appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x9fc4d8);
+const C=new THREE.PerspectiveCamera(50,1,1,1500);
+S.add(new THREE.HemisphereLight(0xffffff,0x44553a,.85));
+const sun=new THREE.DirectionalLight(0xffffff,.5);sun.position.set(40,80,20);S.add(sun);
+function box(w,h,d,c,x,y,z,p=S){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);p.add(m);return m}
+box(700,1,700,0x6f9556,0,-.6,0);
+box(700,.2,18,0x3b4147,0,0,0);box(18,.22,350,0x3b4147,0,0,-175);
+for(let s=15;s<330;s+=10)for(const k of[-1,1]){box(4,.05,.3,0xffffff,k*s,.15,0);if(k<0)box(.3,.05,4,0xffffff,0,.15,k*s)}
+for(let i=0;i<44;i++){const x=(i%2?1:-1)*(16+Math.random()*90),z=(i%4<2?1:-1)*(16+Math.random()*90),h=5+Math.random()*16;box(8,h,8,[0xd9cbb4,0xb7c3cc,0xc98f73,0xe4e0d5][i%4],x,h/2,z)}
+const DIR=[[1,0],[0,1],[-1,0],[0,-1]];
+const pos=(a,s,off)=>{const[dx,dz]=DIR[a];return[dx*s+dz*off,dz*s-dx*off]}; // jalur kiri
+const lamps=DIR.slice(0,3).map((d,a)=>{const[x,z]=pos(a,-10,10);box(.4,11,.4,0x222222,x,5.5,z);box(1.5,4,1.5,0x15181b,x,7.5,z);
+ box(d[0]?.5:5,.06,d[0]?5:.5,0xffffff,pos(a,-8.5,3)[0],.16,pos(a,-8.5,3)[1]);
+ const k=box(1.8,.8,.8,0xf4f4f4,x,11.3,z);k.rotation.y=-a*Math.PI/2;box(.3,.5,.5,0x111111,-1,0,0,k);
+ box(.9,.6,.9,0x00a6c8,x,9.9,z);box(.12,1.6,.12,0x00a6c8,x,12.4,z); // penerima koordinat menyatu di lampu
+ return[0,1,2].map(i=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.85,12,10),new THREE.MeshBasicMaterial());m.position.set(x,8.8-i*1.3,z);m.scale.set(1.1,.8,1.1);S.add(m);return m})});
+function vehicle(c,type){const g=new THREE.Group(),f=type=='fire',am=type=='amb',L=f?9:am?6:4.4;box(L,f?1.8:am?1.6:1.1,2.6,c,0,1.3,0,g);
+ if(f){box(2.4,1.6,2.5,0xc21d17,3,2.9,0,g);box(.1,.8,2.2,0xcfe3ee,4.22,3.1,0,g);for(const z of[-.6,.6])box(6,.2,.2,0xdddddd,-1.2,2.8,z,g);for(let x=-4;x<2;x++)box(.15,.15,1.4,0xdddddd,x,2.8,0,g)}
+ else box(am?4:2.3,am?1.3:.9,2.4,am?0xffffff:0xcfe3ee,am?-.8:-.3,2.4,0,g);
+ for(const x of[-L*.33,L*.33])for(const z of[-1.3,1.3])box(1.1,1.1,.4,0x111111,x,.6,z,g);
+ if(am)box(5,.4,2.7,0xd42a2a,0,1.4,0,g);
+ if(f||am)g.siren=box(.8,.5,1.8,0xff0000,f?3:0,f?3.9:3.3,0,g);S.add(g);return g}
+function place(v){let x,z,[dx,dz]=DIR[v.a];
+ if(v.belok==null||v.s<=-9)[x,z]=pos(v.a,v.s,v.off);
+ else if(v.s<9){const P=pos(v.a,-9,v.off),Q=pos(v.belok,9,v.off),k=(Q[0]-P[0])*dx+(Q[1]-P[1])*dz,M=[P[0]+dx*k,P[1]+dz*k],u=(v.s+9)/18,w=1-u;
+  [x,z]=[0,1].map(n=>w*w*P[n]+2*w*u*M[n]+u*u*Q[n]);[dx,dz]=[0,1].map(n=>w*(M[n]-P[n])+u*(Q[n]-M[n]))}
+ else{[x,z]=pos(v.belok,v.s,v.off);[dx,dz]=DIR[v.belok]}
+ v.g.position.set(x,0,z);v.g.rotation.y=Math.atan2(-dz,dx)}
+// papan arah dan gapura
+function papan(teks,x,z){const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');g.fillStyle='#0b6b45';g.fillRect(0,0,512,96);g.fillStyle='#fff';g.font='bold 44px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(teks,256,50);
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(22,4.1,1);s.position.set(x,15,z);S.add(s)}
+papan('Kota Harapan Indah',0,-42);papan('Arah Jakarta',-55,0);papan('Arah Bekasi',55,0);
+for(const x of[-11,11])box(2,11,2,0xb5533c,x,5.5,-32);box(24,1.6,2,0xb5533c,0,11.6,-32)
+const cars=[];for(let a=0;a<3;a++)for(let i=0;i<6;i++){const v={a,belok:a==1?(i%2?0:2):(i%3==0?3:null),s:-25-i*24-Math.random()*8,v:8,sp:8+Math.random()*3,off:3,len:4.4,g:vehicle([0x2f6fb0,0xe0b12f,0x5b8c5a,0x8a5fa8,0x777f86][(a+i)%5])};cars.push(v)}
+// urutan = prioritas: pemadam dulu, lalu ambulans
+const ems=[['Pemadam',0xe0261e,'fire',9,25],['Ambulans',0xffffff,'amb',6,25]].map(([nama,c,type,len,max])=>{const g=vehicle(c,type);g.visible=false;const hl=new THREE.BoxHelper(g,0x00ff66);S.add(hl);return{nama,len,max,g,hl,a:0,s:0,v:0,off:2,on:false,id:Math.random().toString(36).slice(2,10).toUpperCase(),ok:false}});
+let monitor=false;
+const mon=[0,1,2,3].map(i=>{const d=document.createElement('div');d.style.cssText=`position:absolute;display:none;width:50%;height:50%;left:${i%2*50}%;top:${i>1?50:0}%;border:1px solid #fff8;box-sizing:border-box;pointer-events:none;color:#fff;font:11px monospace;text-shadow:0 0 3px #000;padding:4px 6px;white-space:pre-line`;V.appendChild(d);return d});
+$('monb').onclick=()=>{monitor=!monitor;$('monb').textContent=monitor?'Tutup layar CCTV':'Buka layar CCTV';mon.forEach(d=>d.style.display=monitor?'block':'none')};
+const cc=[...document.querySelectorAll('.cc')],CC=new THREE.PerspectiveCamera(32,1.6,1,600);
+const link=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0x00e5ff}));link.frustumCulled=false;S.add(link);
+let mode='normal',t=0,ph=0,hA=0,L=['G','R','R'];
+const CYCLE=[0,1,2].flatMap(a=>[[9,'G'],[3,'Y'],[1,'R']].map(([d,c])=>[d,[0,1,2].map(i=>i==a?c:'R').join('')]));
+const only=(a,c)=>[0,1,2].map(i=>i==a?c:'R');
+const LOG=[];function log(s){LOG.push(s);if(LOG.length>6)LOG.shift();$('log').textContent=LOG.join('\n')}
+function go(m){mode=m;t=0;if(m=='hold')log('simpang/HI-01/perintah: hijau '+ARAH[hA]);else if(m!='normal')log('simpang/HI-01/status: '+m)}
+let conn=true;
+// pemadam didahulukan, kecuali ambulans sudah dekat dan sedang mendapat hijau
+// hijau ditahan sampai 100 m lewat lampu; jika ada darurat dari arah lain, cukup sampai simpang kosong
+function aktif(e){return e.on&&e.s<(ems.some(o=>o!==e&&o.on&&o.a!=e.a&&o.s<14)?14:90)}
+function dekat(r){const m=ems[1];if(!ems.some(e=>aktif(e)&&e.s>-r))return;
+ if(mode=='hold'&&aktif(m)&&m.a==hA&&m.s>-70)return m;
+ return ems.find(aktif)}
+function control(dt){t+=dt;if(!conn&&mode!='normal'&&mode!='out'&&mode!='clear')go('out');const q=conn?dekat(Math.max(150,+$('trig').value)):null;
+ if(mode=='normal'){if(t>CYCLE[ph][0]){ph=(ph+1)%CYCLE.length;t=0}L=CYCLE[ph][1].split('');
+  if(q){hA=q.a;if(L.every((c,i)=>i==hA?c=='G':c=='R'))go('hold');else go(L.some(c=>c!='R')?'yellow':'clear')}}
+ else if(mode=='yellow'){L=L.map(c=>c=='R'?'R':'Y');if(t>3)go('clear')}
+ else if(mode=='clear'){L=['R','R','R'];if(t>2){if(q){hA=q.a;go('hold')}else go('out')}}
+ else if(mode=='hold'){L=only(hA,'G');if(!q)go('release');else if(q.a!=hA)go('swap')}
+ else if(mode=='swap'){L=only(hA,'Y');if(t>1.5){if(q){hA=q.a;go('hold')}else go('out')}}
+ else if(mode=='release'){L=only(hA,'Y');if(t>3)go('out')}
+ else{L=['R','R','R'];if(t>2){go('normal');ph=0}}}
+const semua=()=>cars.concat(ems.filter(e=>e.on));
+function move(v,dt,max,acc){let lim=1e9;
+ if(v.s<=-9.5-v.len/2){const c=L[v.a],line=-9.5-v.len/2;if(c=='R'||(c=='Y'&&line-v.s>6))lim=line}
+ for(const o of semua())if(o!==v&&o.a==v.a&&o.s>v.s&&Math.abs(o.off-v.off)<2.7)lim=Math.min(lim,o.s-(o.len+v.len)/2-2);
+ const gap=Math.max(0,lim-v.s);v.v=v.v>max?Math.max(max,v.v-6*dt):Math.min(max,v.v+acc*dt);v.v=Math.min(v.v,Math.sqrt(12*gap));v.s+=Math.min(v.v*dt,gap);place(v)}
+function menepi(c,dt){const m0=ems.some(e=>e.on&&e.s>-180&&e.s<90)&&(c.s<-10||c.s>16);c.rx=m0?Math.min(1.5,(c.rx||0)+dt):0;const m=c.rx>=1.5;
+ const bebas=!semua().some(o=>o!==c&&o.a==c.a&&Math.abs(o.off-3)<2.7&&Math.abs(o.s-c.s)<(o.len+c.len)/2+2);
+ const tuju=m?7.4:bebas?3:c.off;c.off+=Math.max(-3*dt,Math.min(3*dt,tuju-c.off));return m}
+function send(i){const e=ems[i];if(!e.ok){log('ditolak '+e.nama+' '+e.id+': menunggu persetujuan');return}if(!conn){log('gagal kirim: 4G putus');return}log('darurat/'+e.id+'/posisi: terkirim');e.a=+$('d'+i).value;e.belok=e.a==1?0:null;e.on=true;e.g.visible=true;e.v=e.max;e.s=-320;
+ cars.filter(c=>c.a==e.a&&c.s<-200).forEach((c,k)=>c.s=-190+k*7)}
+$('s0').onclick=()=>send(0);$('s1').onclick=()=>send(1);
+$('ok').onclick=()=>ems.forEach(e=>{if(!e.ok){e.ok=true;log('persetujuan: '+e.id+' aktif, sertifikat terbit')}});
+$('conn').onclick=()=>{conn=!conn;$('conn').textContent='Koneksi 4G: '+(conn?'aktif':'putus');log(conn?'4G pulih, sinkronisasi ulang':'4G putus: lampu mode lokal')};
+let yaw=.7,pitch=.75,rad=110,follow=false;
+$('cam').onclick=()=>{follow=!follow;$('cam').textContent='Kamera: '+(follow?'ikuti ambulans':'bebas')};
+const P=new Map();let pinch=0;
+V.onpointerdown=e=>{P.set(e.pointerId,e);V.setPointerCapture(e.pointerId);pinch=0};
+V.onpointerup=V.onpointercancel=e=>{P.delete(e.pointerId);pinch=0};
+V.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;P.set(e.pointerId,e);
+ if(P.size==1){yaw-=(e.clientX-o.clientX)*.008;pitch=Math.min(1.5,Math.max(.2,pitch+(e.clientY-o.clientY)*.006))}
+ else{const[a,b]=[...P.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)zoom(pinch/d);pinch=d}};
+function zoom(k){rad=Math.min(400,Math.max(30,rad*k))}
+V.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.1:.9)},{passive:false});
+function size(){const w=V.clientWidth,h=V.clientHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}
+new ResizeObserver(size).observe(V);size();
+const COL={R:0xff3b30,Y:0xffc400,G:0x28e070},ARAH=['Jakarta','Harapan Indah','Bekasi'],txt={normal:'Siklus normal',yellow:'Kendaraan darurat terdeteksi: lampu kuning',clear:'Merah semua untuk mengosongkan simpang',hold:'Hijau prioritas dari arah ',release:'Prioritas selesai, lampu kuning',swap:'Pindah langsung ke kendaraan darurat berikutnya',out:'Merah semua sebelum lanjut'};
+let last=performance.now(),T=0;
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;control(dt);
+ for(const c of cars){const m=menepi(c,dt);move(c,dt,m?(c.off<7.2?2:0):c.sp,4);if(c.s>220)c.s=Math.min(-160,...cars.filter(o=>o.a==c.a&&o!==c).map(o=>o.s-25))}
+ for(const e of ems){if(!e.on){e.hl.visible=false;continue}let max=e.max;const F=ems[0];
+  // ambulans mengatur laju agar tiba saat hijau, tanpa berhenti
+  if(e!==F&&F.on&&F.s<14&&e.a!=F.a&&e.s<-10&&dekat(Math.max(150,+$('trig').value))===F){const w=(14-F.s)/Math.max(F.v,8)+2.5;max=Math.max(Math.min(e.max,Math.max(3,(-14-e.s)/w)),e.v-10*dt)}
+  move(e,dt,max,7);e.g.siren.material.color.setHex(T*4%2<1?0xff0000:0x0066ff);if(e.s>240){e.on=false;e.g.visible=false}}
+ lamps.forEach((l,a)=>l.forEach((m,i)=>m.material.color.setHex('RYG'[i]==L[a]?COL[L[a]]:0x33383d)));
+ const tr=+$('trig').value;$('tv').textContent=tr+' m';
+ const q=dekat(Math.max(150,tr));link.visible=!!q;if(q){const p=link.geometry.attributes.position;p.setXYZ(0,q.g.position.x,4,q.g.position.z);const[lx,lz]=pos(q.a,-10,10);p.setXYZ(1,lx,10,lz);p.needsUpdate=true}
+ 
+ $('status').textContent=txt[mode]+(mode=='hold'?ARAH[hA]:'');
+ $('data').textContent=ems.filter(e=>e.on).map(e=>`${e.nama} ${e.id} ${e.ok?'aktif':'pending'}: ${(e.v*3.6).toFixed(0)} km/jam, GPS ±${(3+Math.sin(T*.7+e.a)*1.5).toFixed(1)} m, ${e.s<-10?'jarak '+(-10-e.s).toFixed(0)+' m':'lewat lampu '+(e.s+10).toFixed(0)+' m'}`).join(' | ')||'Belum ada kendaraan darurat.';
+ const f0=follow&&ems.find(e=>e.on),f=f0?f0.g.position:{x:0,z:0},r=f0?Math.min(rad,60):rad;
+ C.position.set(f.x+r*Math.cos(pitch)*Math.sin(yaw),r*Math.sin(pitch),f.z+r*Math.cos(pitch)*Math.cos(yaw));C.lookAt(f.x,0,f.z);
+ const W=V.clientWidth,H=V.clientHeight,w=Math.round(Math.min(240,W*.42)),hh=Math.round(w/1.6);
+ ems.forEach(e=>{if(e.on){e.hl.update();e.hl.visible=e.s>-160&&e.s<90}});
+ if(monitor){cc.forEach(d=>d.style.display='none');const qw=W/2,qh=H/2,jam=new Date().toLocaleTimeString('id-ID');R.setScissorTest(true);CC.fov=55;CC.aspect=qw/qh;CC.updateProjectionMatrix();
+  for(let i=0;i<4;i++){if(i<3){const[x,z]=pos(i,-8,11),[tx,tz]=pos(i,-45,0);CC.position.set(x,13,z);CC.lookAt(tx,0,tz)}else{CC.position.set(0,110,30);CC.lookAt(0,0,-8)}
+   R.setViewport(i%2*qw,i>1?0:qh,qw,qh);R.setScissor(i%2*qw,i>1?0:qh,qw,qh);R.render(S,CC);
+   const d=ems.filter(e=>e.on&&e.s>-160&&e.s<90&&(i==3||e.a==i)),antre=cars.filter(c=>c.a==i&&c.s>-100&&c.s<-9).length;
+   mon[i].textContent=(i<3?`CAM ${i+1} ${ARAH[i]}`:'CAM 4 Tampak atas')+` | ${jam} | SIMULASI`+(i<3?`\nKendaraan antre: ${antre} | Lampu: ${{R:'merah',Y:'kuning',G:'hijau'}[L[i]]}`:'')+d.map(e=>`\n● DARURAT: ${e.nama} ${(e.v*3.6).toFixed(0)} km/jam`).join('');
+   mon[i].style.borderColor=d.length?'#28e070':'#fff8'}
+  CC.fov=32;CC.aspect=1.6;CC.updateProjectionMatrix();requestAnimationFrame(frame);return}
+ R.setScissorTest(false);R.setViewport(0,0,W,H);R.render(S,C);
+ let n=0;cc.forEach(d=>d.style.display='none');
+ for(const e of ems){if(!e.on||e.s<-160||e.s>90)continue;const d=cc[n],top=8+n*(hh+10);
+  d.style.cssText=`display:block;top:${top}px;width:${w}px;height:${hh}px`;d.firstChild.textContent=`CCTV ${ARAH[e.a]}: ${e.nama} terdeteksi (${(93+Math.sin(T+e.a)*4).toFixed(0)}%), ${(e.v*3.6).toFixed(0)} km/jam`;
+  const[x,z]=pos(e.a,-6,9);CC.position.set(x,13,z);CC.lookAt(e.g.position);
+  R.setScissorTest(true);R.setScissor(W-w-8,H-top-hh,w,hh);R.setViewport(W-w-8,H-top-hh,w,hh);R.render(S,CC);n++}
+ requestAnimationFrame(frame)}
+ems.forEach(e=>log('daftar '+e.nama+' '+e.id+': pending'));requestAnimationFrame(frame);
+</script>
+</body>
+</html>
